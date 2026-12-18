@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>暖心照護雲 - 長照量測與家屬連動</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-xl mx-auto p-4 pb-16">
+    <!-- 頂部列 -->
+    <header class="bg-teal-700 text-white rounded-2xl p-4 shadow-sm flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-bold">暖心照護雲</h1>
+        <p class="text-xs text-teal-100">長照量測數據與家屬連動（配對碼：<span id="pairCodeText" class="font-mono font-bold">886520</span>）</p>
+      </div>
+      <button type="button" onclick="openShareModal()" class="bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0">
+        分享 / QR Code
+      </button>
+    </header>
+
+    <!-- 角色切換 -->
+    <div class="grid grid-cols-2 gap-2 mt-4">
+      <button id="btnNurse" type="button" onclick="switchRole('nurse')" class="py-2.5 rounded-xl font-semibold text-sm bg-teal-600 text-white shadow-sm">
+        護理端（輸入與通知）
+      </button>
+      <button id="btnFamily" type="button" onclick="switchRole('family')" class="py-2.5 rounded-xl font-semibold text-sm bg-white text-slate-700 border border-slate-200">
+        家屬端（接收與回覆）
+      </button>
+    </div>
+
+    <!-- 通知橫幅 -->
+    <div id="notifyBanner" class="hidden mt-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm flex items-center justify-between gap-2">
+      <span id="notifyText">收到新量測紀錄</span>
+      <button type="button" onclick="hideBanner()" class="text-xs underline shrink-0">關閉</button>
+    </div>
+
+    <!-- 住民資訊卡 -->
+    <section class="bg-white rounded-2xl p-4 mt-4 border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-400">目前住民</div>
+          <div class="text-base font-bold">王大明爺爺 <span class="text-xs font-normal text-slate-500">・ 302 房</span></div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-400">同步狀態</div>
+          <div id="syncStatus" class="text-xs font-semibold text-emerald-600">本機即時已就緒</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 護理端表單 -->
+    <section id="nursePanel" class="bg-white rounded-2xl p-4 mt-4 border border-slate-200 shadow-sm space-y-3">
+      <h2 class="font-bold text-slate-800">新增量測數據並通知家屬</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="text-xs text-slate-600">
+          體溫 (°C)
+          <input id="tempInput" type="number" step="0.1" value="36.6" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs text-slate-600">
+          血氧 SpO2 (%)
+          <input id="spo2Input" type="number" value="98" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs text-slate-600">
+          收縮壓 (mmHg)
+          <input id="sysInput" type="number" value="124" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="text-xs text-slate-600">
+          舒張壓 (mmHg)
+          <input id="diaInput" type="number" value="78" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+      </div>
+      <label class="block text-xs text-slate-600">
+        照護備註
+        <input id="noteInput" type="text" placeholder="例：早餐食慾佳、精神穩定" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+      </label>
+      <button type="button" onclick="addRecord()" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-2.5 rounded-xl text-sm">
+        儲存並發送通知給家屬
+      </button>
+    </section>
+
+    <!-- 紀錄列表 -->
+    <section class="bg-white rounded-2xl p-4 mt-4 border border-slate-200 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-bold text-slate-800">量測紀錄與回覆</h2>
+        <button type="button" onclick="renderRecords()" class="text-xs text-teal-700 font-semibold">重新整理</button>
+      </div>
+      <div id="recordsList" class="space-y-2.5"></div>
+    </section>
+  </div>
+
+  <!-- 跨裝置分享彈窗 -->
+  <div id="shareModal" class="hidden fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4" onclick="if(event.target===this)closeShareModal()">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">跨裝置分享與 QR Code</h3>
+        <button type="button" onclick="closeShareModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+        若目前是預覽或本機網址，另一台裝置會打不開；請先將此檔部署到公開網址（如 Netlify Drop）再貼入下方。
+      </p>
+      <label class="block text-xs text-slate-600">
+        公開網址（https://...）
+        <input id="publicUrlInput" type="url" placeholder="https://your-site.netlify.app" oninput="updateShare()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+      </label>
+      <div class="flex items-center gap-2">
+        <input id="shareLinkOutput" type="text" readonly class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs" />
+        <button type="button" onclick="copyShareLink()" class="bg-teal-600 text-white text-xs font-semibold px-3 py-2 rounded-xl shrink-0">複製</button>
+      </div>
+      <div class="flex justify-center pt-1">
+        <img id="qrImg" alt="配對 QR Code" class="w-40 h-40 rounded-xl border border-slate-200 object-contain bg-slate-50" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'care_cloud_records_v1';
+    const URL_KEY = 'care_cloud_public_url_v1';
+    const PAIR_CODE = '886520';
+    let currentRole = 'nurse';
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('role') === 'family') currentRole = 'family';
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      return [
+        { id: 1, time: '08:30', temp: 36.5, spo2: 98, sys: 122, dia: 76, note: '晨間量測正常', ack: false }
+      ];
+    }
+
+    function saveRecords(list) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+    }
+
+    function addRecord() {
+      const list = loadRecords();
+      const now = new Date();
+      const time = now.toTimeString().slice(0, 5);
+      const rec = {
+        id: Date.now(),
+        time,
+        temp: document.getElementById('tempInput').value || '36.5',
+        spo2: document.getElementById('spo2Input').value || '98',
+        sys: document.getElementById('sysInput').value || '120',
+        dia: document.getElementById('diaInput').value || '75',
+        note: document.getElementById('noteInput').value.trim() || '已完成量測',
+        ack: false
+      };
+      list.unshift(rec);
+      saveRecords(list);
+      document.getElementById('noteInput').value = '';
+      showBanner('已送出新量測通知給家屬（' + time + '）');
+      renderRecords();
+    }
+
+    function ackRecord(id) {
+      const list = loadRecords().map(r => r.id === id ? { ...r, ack: true } : r);
+      saveRecords(list);
+      renderRecords();
+    }
+
+    function renderRecords() {
+      const list = loadRecords();
+      const box = document.getElementById('recordsList');
+      box.innerHTML = list.map(r => `
+        <div class="border border-slate-200 rounded-xl p-3 text-sm space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-500">
+            <span>時間 ${r.time}</span>
+            <span>${r.ack ? '家屬已回覆收到 ✓' : '待家屬回覆'}</span>
+          </div>
+          <div class="font-semibold text-slate-800">
+            體溫 ${r.temp}°C ・ 血氧 ${r.spo2}% ・ 血壓 ${r.sys}/${r.dia}
+          </div>
+          <div class="text-xs text-slate-600">${escapeHtml(r.note)}</div>
+          ${currentRole === 'family' && !r.ack ? `
+            <button type="button" onclick="ackRecord(${r.id})" class="mt-1 text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold">
+              收到／謝謝護理師
+            </button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function switchRole(role) {
+      currentRole = role;
+      document.getElementById('nursePanel').classList.toggle('hidden', role !== 'nurse');
+      document.getElementById('btnNurse').className = role === 'nurse'
+        ? 'py-2.5 rounded-xl font-semibold text-sm bg-teal-600 text-white shadow-sm'
+        : 'py-2.5 rounded-xl font-semibold text-sm bg-white text-slate-700 border border-slate-200';
+      document.getElementById('btnFamily').className = role === 'family'
+        ? 'py-2.5 rounded-xl font-semibold text-sm bg-teal-600 text-white shadow-sm'
+        : 'py-2.5 rounded-xl font-semibold text-sm bg-white text-slate-700 border border-slate-200';
+      renderRecords();
+    }
+
+    function showBanner(msg) {
+      document.getElementById('notifyText').textContent = msg;
+      document.getElementById('notifyBanner').classList.remove('hidden');
+    }
+
+    function hideBanner() {
+      document.getElementById('notifyBanner').classList.add('hidden');
+    }
+
+    function openShareModal() {
+      const saved = localStorage.getItem(URL_KEY) || '';
+      const input = document.getElementById('publicUrlInput');
+      if (!input.value && saved) input.value = saved;
+      updateShare();
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    function closeShareModal() {
+      document.getElementById('shareModal').classList.add('hidden');
+    }
+
+    function updateShare() {
+      const base = document.getElementById('publicUrlInput').value.trim().replace(/\/+$/, '');
+      localStorage.setItem(URL_KEY, base);
+      const target = base || window.location.href.split('?')[0];
+      const link = `${target}?role=family&code=${PAIR_CODE}`;
+      document.getElementById('shareLinkOutput').value = link;
+      document.getElementById('qrImg').src =
+        `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(link)}`;
+    }
+
+    async function copyShareLink() {
+      const val = document.getElementById('shareLinkOutput').value;
+      try { await navigator.clipboard.writeText(val); } catch (_) {}
+      showBanner('已複製家屬端連結');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) {
+        showBanner('收到來自另一個分頁的更新');
+        renderRecords();
+      }
+    });
+
+    switchRole(currentRole);
+    renderRecords();
+  </script>
+</body>
+</html>
